@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>連続タイピングゲーム（予測変換OFF）</title>
+<style>
+  body {
+    background: #111;
+    color: white;
+    font-family: sans-serif;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  #enemy {
+    position: absolute;
+    left: 50%;
+    bottom: 60px;
+    transform: translateX(-50%) scale(0.2);
+    transform-origin: center bottom;
+  }
+
+  #enemyImg {
+    width: 380px;
+    height: auto;
+  }
+
+  #wordOnFist {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    font-weight: bold;
+    color: white;
+    text-shadow: 0 0 6px black, 0 0 12px black;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  #input {
+    font-size: 24px;
+    width: 80%;
+    padding: 5px;
+    margin-top: 500px;
+  }
+
+  #result {
+    margin-top: 20px;
+    font-size: 24px;
+  }
+
+  #timeBarContainer {
+    width: 80%;
+    height: 20px;
+    background: #444;
+    margin: 20px auto;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  #timeBar {
+    width: 100%;
+    height: 100%;
+    background: #0f0;
+    transition: width 0.05s linear;
+  }
+</style>
+</head>
+<body>
+
+<h1>Enterでスタート</h1>
+
+<div id="enemy">
+  <img id="enemyImg" src="fist.png" alt="拳">
+  <div id="wordOnFist"></div>
+</div>
+
+<div id="timeBarContainer">
+  <div id="timeBar"></div>
+</div>
+
+<input id="input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="ここに入力">
+
+<div id="result"></div>
+
+<script>
+const words = [
+  "まぐろ",
+  "サーモン",
+  "たまご",
+  "おはようございます。",
+  "昨日より今日十人多くのお客様にご来店いただけるよう",
+  "極めて感じの良い挨拶と接客につとめます。",
+  "私たちはお客様から給料を頂いております。"
+];
+
+let currentWord = "";
+let currentIndex = 0;
+let isPlaying = false;
+let timeLimit = 5000 * 2; // デフォルト10秒
+let startTime = 0;
+let maxScale = 3.0;
+
+const enemy = document.getElementById("enemy");
+const wordOnFist = document.getElementById("wordOnFist");
+const result = document.getElementById("result");
+const input = document.getElementById("input");
+const timeBar = document.getElementById("timeBar");
+
+// カタカナをひらがなに変換
+function toHiragana(str) {
+  return str.replace(/[\u30A1-\u30F6]/g, ch => 
+    String.fromCharCode(ch.charCodeAt(0) - 0x60)
+  );
+}
+
+// Enterで開始（IME中でもOK）
+document.addEventListener("keydown", (e) => {
+  if(e.key === "Enter" && !isPlaying) {
+    e.preventDefault();
+    startGame();
+  }
+});
+
+let sequence = [];
+let seqIndex = 0;
+
+function startGame() {
+  isPlaying = true;
+  result.textContent = "";
+  input.value = "";
+
+  // 固定順で出題
+  sequence = [...words];
+  seqIndex = 0;
+  startNextWord();
+}
+
+function startNextWord() {
+  if(seqIndex >= sequence.length){
+    isPlaying = false;
+    result.textContent = "すべてクリア！ （Enterで再スタート）";
+    wordOnFist.textContent = "";
+    timeBar.style.width = '0%';
+    return;
+  }
+
+  currentWord = sequence[seqIndex];
+  currentIndex = 0;
+
+  // 5問目以降は制限時間を長くする
+  if(seqIndex >= 4){ // 0始まりなので5問目は index 4
+    timeLimit = 5000 * 4; // 20秒
+  } else {
+    timeLimit = 5000 * 2; // 1～4問目は10秒
+  }
+
+  seqIndex++;
+  startTime = performance.now();
+  enemy.style.transform = "translateX(-50%) scale(0.2)";
+  wordOnFist.textContent = currentWord;
+  wordOnFist.style.color = "white"; // 色リセット
+  timeBar.style.width = '100%';
+  input.focus();
+  requestAnimationFrame(gameLoop);
+}
+
+function gameLoop() {
+  if(!isPlaying) return;
+
+  let now = performance.now();
+  let elapsed = now - startTime;
+  let progress = Math.min(elapsed/timeLimit,1);
+
+  // すべてのワードの迫る速度を半分にする
+  let effectiveProgress = progress * 0.5;
+
+  let scale = 0.2 + (maxScale-0.2)*effectiveProgress;
+  enemy.style.transform = `translateX(-50%) scale(${scale})`;
+
+  // タイムバー更新
+  const remaining = Math.max(0, 1 - progress);
+  const greenValue = Math.floor(remaining * 255);
+  timeBar.style.width = `${remaining*100}%`;
+  timeBar.style.background = `rgb(${255-greenValue},${greenValue},0)`;
+
+  if(progress >= 1){
+    isPlaying = false;
+    // 中央にゲームオーバー表示
+    wordOnFist.textContent = "ゲームオーバー！　お前はカスだ";
+    wordOnFist.style.color = "red";
+    result.textContent = "（Enterで再スタート）";
+    return;
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// IME対応・ひらがな入力判定
+let isComposing = false;
+input.addEventListener("compositionstart", () => { isComposing = true; });
+input.addEventListener("compositionend", (e) => {
+  isComposing = false;
+  processInput(e.target.value);
+  input.value = "";
+});
+
+input.addEventListener("input", () => {
+  if(!isComposing){
+    processInput(input.value);
+    input.value = "";
+  }
+});
+
+function processInput(value){
+  if(!isPlaying) return;
+
+  const inputHira = toHiragana(value);
+  const wordHira = toHiragana(currentWord);
+
+  let i=0;
+  while(i < inputHira.length && currentIndex < wordHira.length){
+    if(inputHira[i] === wordHira[currentIndex]){
+      currentIndex++;
+    }
+    i++;
+  }
+
+  wordOnFist.textContent = currentWord.substring(currentIndex);
+
+  if(currentIndex >= currentWord.length){
+    startNextWord();
+  }
+}
+</script>
+
+</body>
+</html>
